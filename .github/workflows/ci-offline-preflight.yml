@@ -25,7 +25,8 @@ jobs:
           assert azd.get('infra', {}).get('provider') == 'bicep', 'AZD infra provider must be bicep'
           assert (Path(azd['infra'].get('path','')) / (azd['infra'].get('module','') + '.bicep')).is_file(), 'AZD main Bicep module missing'
           sources = sorted(list(root.rglob('*.json')) + list(root.rglob('*.yaml')) + list(root.rglob('*.yml')))
-          sources = [p for p in sources if '.git' not in p.parts]
+          sources = [p for p in sources if '.git' not in p.parts and '.devcontainer' not in p.parts]
+          # .devcontainer/devcontainer.json uses JSON-with-comments (JSONC), not strict JSON.
           errors = []
           for p in sources:
               try:
