@@ -1,0 +1,42 @@
+name: AZD offline source preflight
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check Azure template syntax without deployment
+        run: |
+          python -m pip install --disable-pip-version-check PyYAML==6.0.2
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          import yaml
+          root = Path('.')
+          azd = yaml.safe_load(Path('azure.yaml').read_text(encoding='utf-8'))
+          assert azd.get('infra', {}).get('provider') == 'bicep', 'AZD infra provider must be bicep'
+          assert (Path(azd['infra'].get('path','')) / (azd['infra'].get('module','') + '.bicep')).is_file(), 'AZD main Bicep module missing'
+          sources = sorted(list(root.rglob('*.json')) + list(root.rglob('*.yaml')) + list(root.rglob('*.yml')))
+          sources = [p for p in sources if '.git' not in p.parts and '.devcontainer' not in p.parts]
+          # .devcontainer/devcontainer.json uses JSON-with-comments (JSONC), not strict JSON.
+          errors = []
+          for p in sources:
+              try:
+                  text = p.read_text(encoding='utf-8-sig')
+                  json.loads(text) if p.suffix == '.json' else yaml.safe_load(text)
+              except (ValueError, UnicodeError, yaml.YAMLError) as exc:
+                  errors.append(f'{p}: {exc}')
+          print(f'Checked {len(sources)} JSON/YAML files and AZD Bicep path')
+          for item in errors[:20]:
+              print(item)
+          if errors:
+              raise SystemExit(f'{len(errors)} invalid structured files')
+          PY
